@@ -1,0 +1,40 @@
+{
+  "recording_started_utc": "2026-12-28T15:28:07.532217+00:00",
+  "recording_finished_utc": "2026-12-28T15:38:53.153225+00:00",
+  "source_url": "https://liveradio.swr.de/sw282p3/swr3/play.mp3",
+  "source_duration_seconds": 650.016,
+  "restored_duration_seconds": 600.003628,
+  "source_format": "MP3, 128 kbit/s, 48 kHz, stereo",
+  "restored_format": "FLAC in Ogg, 24-bit, 44.1 kHz, stereo",
+  "bypass_seconds_before": 0,
+  "bypass_seconds_after": 0,
+  "analysis_clip_format": "WAV, signed 16-bit PCM, 48 kHz, stereo",
+  "segment_seconds": 10,
+  "visqol": "3.3.3 JAX, conformance version 333, audio SVR model",
+  "visqol_git": "a1598b143e73441b19d7ca054f55cd8f920565bf",
+  "apollo_live_radio_git": "636984c63aef37edae289c1700a250bfceb25d1e",
+  "hardware": "Apple M3 Pro, 14-core GPU, 18 GB unified memory",
+  "software": "PyTorch 2.11.0, MLX 0.32.5, FFmpeg 9.1, Python 3.10 (Apollo), Python 3.12 (analysis)",
+  "model_checkpoint": "JusperLee/Apollo on Hugging Face",
+  "reference_audio_included": false,
+  "checkpoint": {
+    "sha256": "99d9af7f1ff20e63c393035513a655392818d66b4d7fc23d658175c1f15e8d76",
+    "snapshot": "c68bd80fdd9c0d93d2f4a833cb154624f660a561"
+  },
+  "controlled_source_format": "LAME MP3, 128 kbit/s, 48 kHz, stereo",
+  "restoration_windows": {
+    "chunk_seconds": 5.2,
+    "context_seconds_per_side": 0.6,
+    "crossfade_seconds": 0.2,
+    "input_seconds_per_model_call": 6.4,
+    "output_seconds_per_model_call": 5.0,
+    "zero_tail_seconds": 6.4,
+    "zero_tail_removed_before_analysis": true
+  },
+  "identity_control": {
+    "description": "Selected Coldplay reference clip compared with itself",
+    "moslqo": 4.73209,
+    "band_similarity": 1.0
+  },
+  "official_conformance_example_moslqo": 4.35099
+}

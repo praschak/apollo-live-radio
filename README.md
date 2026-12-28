@@ -174,6 +174,16 @@ FLAC provides lossless encoding of Apollo's output. It does not make the origina
 
 The suite covers device selection, bounded-memory inference, sample-accurate window handling, ring-buffer behavior, multi-client playback, output pacing, ICY metadata, Ogg-FLAC encoding, and MLX numerical agreement with the original model blocks. CPU-only tests also run in GitHub Actions.
 
+## Measured restoration quality
+
+A [reference-based quality benchmark](docs/benchmarks/radio-quality-20261228/README.md) compared lossless originals with 128 kbit/s MP3 and Apollo restoration in both live and controlled tests:
+
+- **Controlled:** ViSQOL improved from **4.319 to 4.537** (**+0.219**), with **74 of 74** paired segments improved.
+- **Live broadcast:** **+0.054**, with **29 of 30** paired segments improved.
+- **Level-matched broadcast:** **+0.063**, with **30 of 30** paired segments improved.
+
+The report includes methodology, alignment checks, level-matched sensitivity analysis, per-segment data, spectra, loudness analysis, and limitations. These measurements apply to the tested material and do not establish authentic recovery of lost detail or lossless-equivalent output.
+
 ## Built on Apollo
 
 Apollo Live Radio uses the model architecture, pretrained checkpoint, and inference foundation from **Apollo**, developed by **Kai Li and Yi Luo / Look2Hear**.
