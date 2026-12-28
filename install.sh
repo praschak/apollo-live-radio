@@ -32,4 +32,4 @@ python3.10 -m venv "$project_dir/.venv"
 
 printf '\nReady.\n'
 printf 'Convert a file: %s/apollo-upscale input.mp3\n' "$project_dir"
-printf 'Start live radio: %s/apollo-live --host 0.0.0.0 --prebuffer 10\n' "$project_dir"
+printf 'Start live radio: %s/apollo-live --source YOUR_STREAM_URL --host 0.0.0.0 --prebuffer 10\n' "$project_dir"

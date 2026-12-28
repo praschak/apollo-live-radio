@@ -14,7 +14,7 @@ import torch
 from live_server import (
     ApolloLiveServer, BURST_SECONDS, BufferOverrun, ICY_INTERVAL, IcyWriter,
     LiveInference, LivePipeline, PCM_SECOND, RestoredAudio, Station,
-    StreamingRestorer, TICK_BYTES, encode_listener,
+    StreamingRestorer, TICK_BYTES, build_parser, encode_listener,
 )
 from look2hear.models.apollo import BSNet
 
@@ -159,6 +159,46 @@ class ListenerTests(unittest.TestCase):
             list(audio.listen(stop))
         waits = [round(c.args[0], 3) for c in stop.wait.call_args_list]
         self.assertEqual(waits, [0.1, 0.2, 0.3, 0.4])
+
+
+class ConfigurationTests(unittest.TestCase):
+    def test_source_is_required(self):
+        with patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit) as result:
+            build_parser().parse_args([])
+        self.assertEqual(result.exception.code, 2)
+
+    def test_custom_station_identity(self):
+        args = build_parser().parse_args([
+            "--source", "https://radio.example/live.aac",
+            "--station-name", "Example Radio",
+            "--station-description", "Independent music",
+        ])
+        self.assertEqual(args.source, "https://radio.example/live.aac")
+        self.assertEqual(args.station_name, "Example Radio")
+        self.assertEqual(args.station_description, "Independent music")
+
+    def test_custom_station_reaches_http_headers(self):
+        station = Station(
+            "https://radio.example/live.mp3", None, "cpu", 10,
+            name="Example Radio", description="Independent music",
+        )
+        server = ApolloLiveServer(("127.0.0.1", 0), station)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        try:
+            connection.request("HEAD", "/stream.flac")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("icy-name"), "Example Radio")
+            self.assertEqual(response.getheader("icy-description"), "Independent music")
+            response.read()
+        finally:
+            connection.close()
+            server.shutdown()
+            thread.join()
+            server.server_close()
+            station.close()
 
 
 class PlaylistTests(unittest.TestCase):

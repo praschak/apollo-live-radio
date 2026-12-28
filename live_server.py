@@ -20,7 +20,8 @@ import inference
 import look2hear.models
 
 
-DEFAULT_SOURCE = "https://liveradio.swr.de/sw282p3/swr3/play.mp3"
+DEFAULT_STATION_NAME = "Apollo Live Radio"
+DEFAULT_STATION_DESCRIPTION = "Apollo restored 24-bit FLAC"
 CHANNELS = 2
 BYTES_PER_SAMPLE = 4
 BLOCK_BYTES = 64 * 1024
@@ -331,14 +332,17 @@ class LiveInference:
 
 
 class LivePipeline:
-    def __init__(self, source, model, device, prebuffer_seconds):
+    def __init__(
+        self, source, model, device, prebuffer_seconds,
+        station_name=DEFAULT_STATION_NAME,
+    ):
         self.source = source
         self.model = model
         self.device = device
         self.audio = RestoredAudio(prebuffer_seconds)
         self.prebuffer_seconds = prebuffer_seconds
         self.titles = deque()
-        self.title = "SWR3 HQ"
+        self.title = station_name
         self.captured = 0
         self.process_seconds = None
         self.bypass_seconds = 0
@@ -409,7 +413,7 @@ class LivePipeline:
 
     def start(self):
         self.threads = [
-            threading.Thread(target=self._capture_input, name="swr-capture"),
+            threading.Thread(target=self._capture_input, name="radio-capture"),
             threading.Thread(target=self._restore_audio, name="apollo-restore"),
         ]
         for thread in self.threads:
@@ -432,7 +436,7 @@ class LivePipeline:
                         if self.stop_event.is_set():
                             break
                         print(
-                            f"SWR capture ended with exit code {returncode}; "
+                            f"Radio capture ended with exit code {returncode}; "
                             "reconnecting in 1s",
                             file=sys.stderr,
                             flush=True,
@@ -445,7 +449,7 @@ class LivePipeline:
                     if self.stop_event.is_set():
                         break
                     print(
-                        f"SWR capture error: {error}; reconnecting in 1s",
+                        f"Radio capture error: {error}; reconnecting in 1s",
                         file=sys.stderr,
                         flush=True,
                     )
@@ -528,13 +532,18 @@ class LivePipeline:
 
 
 class Station:
-    """Share the model across ports, probes, reconnects and playback."""
+    """Share the model across probes, reconnects and playback."""
 
-    def __init__(self, source, model, device, prebuffer_seconds):
+    def __init__(
+        self, source, model, device, prebuffer_seconds,
+        name=DEFAULT_STATION_NAME, description=DEFAULT_STATION_DESCRIPTION,
+    ):
         self.source = source
         self.model = model
         self.device = device
         self.prebuffer_seconds = prebuffer_seconds
+        self.name = name
+        self.description = description
         self.lock = threading.Lock()
         self.pipeline = None
         self.listeners = 0
@@ -550,7 +559,8 @@ class Station:
                 if self.pipeline:
                     self.pipeline.close()
                 self.pipeline = LivePipeline(
-                    self.source, self.model, self.device, self.prebuffer_seconds
+                    self.source, self.model, self.device, self.prebuffer_seconds,
+                    self.name,
                 )
                 self.pipeline.start()
             audio = self.pipeline.audio
@@ -615,22 +625,22 @@ class IcyWriter:
             self.remaining -= len(data)
 
 
-def encode_listener(audio, write, icy):
+def encode_listener(audio, write, icy, station_name=DEFAULT_STATION_NAME):
     # A fresh encoder gives each connection a valid Ogg header and frame 0.
     encoder = subprocess.Popen(
         [
             "ffmpeg", "-hide_banner", "-loglevel", "error",
             "-f", "f32le", "-ar", str(inference.SAMPLE_RATE), "-ac", str(CHANNELS),
             "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:0",
-            "-map_metadata", "-1", "-metadata", "title=SWR3 HQ",
-            "-metadata", "artist=Südwestrundfunk", "-metadata", "genre=Radio",
+            "-map_metadata", "-1", "-metadata", f"title={station_name}",
+            "-metadata", "genre=Radio",
             "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24",
             "-page_duration", "100000", "-flush_packets", "1", "-f", "ogg", "pipe:1",
         ],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
     )
     stop = threading.Event()
-    title = "SWR3 HQ"
+    title = station_name
 
     def feed():
         nonlocal title
@@ -671,7 +681,8 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
         if self.path == "/healthz":
             pipeline = station.pipeline
             body = json.dumps({
-                "status": "ok", "source": station.source, "device": str(station.device),
+                "status": "ok", "station": station.name,
+                "source": station.source, "device": str(station.device),
                 "ring_buffer_seconds": BUFFER_SECONDS,
                 "client_connected": station.listeners > 0,
                 "listeners": station.listeners,
@@ -704,7 +715,7 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 self.wfile.write(body)
             return
-        if self.path not in ("/stream.flac", "/swr3hq.ogg"):
+        if self.path != "/stream.flac":
             self.send_error(404, "Use /stream.flac")
             return
 
@@ -712,8 +723,8 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/ogg")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("icy-name", "SWR3 HQ")
-        self.send_header("icy-description", "Apollo restored 24-bit FLAC")
+        self.send_header("icy-name", station.name)
+        self.send_header("icy-description", station.description)
         if icy:
             self.send_header("icy-metaint", str(ICY_INTERVAL))
         self.send_header("Connection", "close")
@@ -724,7 +735,7 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
         self.log_message("Live client ICY=%s", icy)
         try:
             with station.subscribe() as audio:
-                encode_listener(audio, self.wfile.write, icy)
+                encode_listener(audio, self.wfile.write, icy, station.name)
         except (ConnectionError, TimeoutError):
             pass
 
@@ -732,14 +743,28 @@ class LiveRequestHandler(BaseHTTPRequestHandler):
         print(f"{self.client_address[0]} - {format_string % args}", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Apollo SWR3 24-bit FLAC live server")
+def build_parser():
+    parser = argparse.ArgumentParser(description="Apollo 24-bit FLAC live radio server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
-    parser.add_argument("--source", default=DEFAULT_SOURCE)
+    parser.add_argument(
+        "--source", required=True,
+        help="Direct web radio stream URL supported by FFmpeg",
+    )
+    parser.add_argument("--station-name", default=DEFAULT_STATION_NAME)
+    parser.add_argument("--station-description", default=DEFAULT_STATION_DESCRIPTION)
     parser.add_argument("--device", choices=inference.DEVICE_CHOICES, default="auto")
     parser.add_argument("--prebuffer", type=float, default=30.0, metavar="SECONDS")
+    return parser
+
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
+    if not args.source.strip():
+        parser.error("--source must not be empty")
+    if not args.station_name.strip():
+        parser.error("--station-name must not be empty")
     if not 8 <= args.prebuffer <= BUFFER_SECONDS:
         parser.error(f"--prebuffer must be between 8 and {BUFFER_SECONDS} seconds")
 
@@ -756,16 +781,11 @@ def main():
     if device.type == "mps":
         from live_mlx import LiveBlocks
         model.net = LiveBlocks(model.net).eval()
-    station = Station(args.source, model, device, args.prebuffer)
+    station = Station(
+        args.source, model, device, args.prebuffer,
+        name=args.station_name, description=args.station_description,
+    )
     server = ApolloLiveServer((args.host, args.port), station)
-    legacy = None
-    if args.port == 8090:
-        try:
-            legacy = ApolloLiveServer((args.host, 8000), station)
-        except OSError as error:
-            print(f"Cannot serve saved SWR3 HQ address on port 8000: {error}", file=sys.stderr)
-        else:
-            threading.Thread(target=legacy.serve_forever, daemon=True).start()
 
     def request_shutdown(*_):
         threading.Thread(target=server.shutdown, daemon=True).start()
@@ -775,15 +795,13 @@ def main():
     url = f"http://{args.host}:{args.port}/stream.flac"
     print(f"Apollo live FLAC: {url}", flush=True)
     print(
-        f"Source: {args.source}; prebuffer: {args.prebuffer:g}s; ring buffer: {BUFFER_SECONDS}s",
+        f"Station: {args.station_name}; source: {args.source}; "
+        f"prebuffer: {args.prebuffer:g}s; ring buffer: {BUFFER_SECONDS}s",
         flush=True,
     )
     try:
         server.serve_forever()
     finally:
-        if legacy:
-            legacy.shutdown()
-            legacy.server_close()
         station.close()
         server.server_close()
 

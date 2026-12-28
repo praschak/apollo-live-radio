@@ -12,7 +12,7 @@ Apollo Live Radio decodes MP3 audio, restores it with [Apollo](https://github.co
 ## Features
 
 - **Offline conversion:** MP3 to 24-bit FLAC with metadata preservation and bounded-memory processing.
-- **Live radio:** SWR3 as a ready-to-use Ogg-FLAC stream with live artist and title updates.
+- **Universal live radio:** Convert any FFmpeg-compatible web radio stream to Ogg-FLAC, with live artist and title updates when supplied by the source.
 - **Apple Silicon acceleration:** PyTorch MPS for spectral processing and MLX for Apollo's compute-intensive model blocks.
 - **Continuous playback:** Restored-audio buffering and sample-clock pacing decouple playback from inference windows.
 - **Multiple listeners:** One capture and model pipeline, with an independent cursor and FLAC encoder for every client.
@@ -70,10 +70,15 @@ The converter decodes to 44.1 kHz stereo, restores the audio with Apollo, encode
 ## Start the live radio server
 
 ```bash
-./apollo-live --host 0.0.0.0 --port 8090 --prebuffer 10
+./apollo-live \
+  --source "https://stream.example.com/radio.mp3" \
+  --station-name "Example Radio" \
+  --host 0.0.0.0 \
+  --port 8090 \
+  --prebuffer 10
 ```
 
-The default source is the public SWR3 MP3 stream. The first listener waits for the restored-audio reserve and receiver buffer to fill before playback starts.
+Replace the example URL with your station's direct stream URL. MP3, AAC, FLAC, and other formats supported by FFmpeg can be used. `--station-name` sets the name shown by players, and `--station-description` optionally changes the stream description. The first listener waits for the restored-audio reserve and receiver buffer to fill before playback starts.
 
 Open the local stream with a compatible player:
 
@@ -91,12 +96,9 @@ The server provides:
 
 | Endpoint | Purpose |
 | --- | --- |
-| `/stream.flac` | Recommended Ogg-FLAC radio stream |
-| `/swr3hq.ogg` | Equivalent Ogg-FLAC endpoint |
+| `/stream.flac` | Ogg-FLAC radio stream |
 | `/station.m3u` | Simple playlist containing the requested host |
 | `/healthz` | JSON status and stream counters |
-
-When running on the default port, the station is also available on port `8000` for clients configured with that address.
 
 ## Add the station to Roon
 
@@ -121,7 +123,9 @@ http://192.168.1.50.nip.io:8090/stream.flac
 After completing the installation:
 
 ```bash
-./scripts/install-service.sh
+./scripts/install-service.sh \
+  --source "https://stream.example.com/radio.mp3" \
+  --station-name "Example Radio"
 ```
 
 This installs the user LaunchAgent `local.apollo-live`, starts the server on all interfaces at port `8090`, launches it at login, and restarts it automatically. The model checkpoint must already be cached by `install.sh`.
@@ -145,7 +149,7 @@ The service stops its capture and model pipeline after a short idle period when 
 
 | Stage | Format |
 | --- | --- |
-| Default live input | SWR3 MP3 stream |
+| Live input | Web radio stream supported by FFmpeg |
 | Model input and output | 44.1 kHz stereo Float32 PCM |
 | Live output | Ogg-FLAC, 44.1 kHz stereo, 24 bit |
 | Offline output | Native FLAC, 44.1 kHz stereo, 24 bit |
@@ -195,4 +199,4 @@ If you use Apollo in research, cite the original work:
 
 This project and the adapted Apollo material are licensed under [Creative Commons Attribution-ShareAlike 4.0 International](LICENSE), matching the upstream project and model card. See [NOTICE](NOTICE) for attribution and modification notices.
 
-The default radio source belongs to its respective broadcaster. Users are responsible for complying with the terms applicable to their audio sources.
+Radio streams and other audio sources belong to their respective owners. Users are responsible for complying with the terms applicable to their sources.
