@@ -1,0 +1,10 @@
+# Native Apple Silicon inference/smoke-test environment.
+torch==2.11.0
+numpy==1.26.4
+huggingface-hub==1.27.0
+# Serialized metadata in the official checkpoint
+omegaconf==2.3.0
+soundfile==0.14.0
+
+# Live Apollo band and time processing on Apple Silicon
+mlx==0.32.5

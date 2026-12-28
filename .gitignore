@@ -1,0 +1,10 @@
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+logs/
+smoke_test_output/
+output.wav
+output_*.mp3
+restored*.flac
+apollo_*_smoke.wav
